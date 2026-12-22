@@ -18,7 +18,7 @@ const check = (name, ok, detail = "") => results.push({ name, ok: !!ok, detail: 
 const firstClose = async (q) => { if (await q.locator("#howto[open]").count()) await q.click("#howto-ok"); if (await q.evaluate(() => !!(window.Core && Core.coach && Core.coach.active()))) { await q.evaluate(() => { Core.coach.leave(); scrollTo(0, 0); }); await q.waitForTimeout(100); } }; // はじめての練習の吹き出しをやめてホームへ（sync-template の migrateFirstQa が足した）
 const G = createRequire(import.meta.url)(path.join(root, "data.js"));
 
-const PINS = "hitotsu:2:4.2,m40x60:2.1:0.4,e1000:1:0.1.3,e2:0:0.1.3,m68x70:3.0:1.2.4,tooi:0:4.0.3,m63x93:3.1:4.1.2,mw:2:4.2.3;m40x60:0.1:0.4,m70x80:0.1:3.4,denkyu:1:4.0.2,m71x73:2.0:1.3.2,mw:2:3.1.2,tooi:2:3.2.1,tohoku:0:2.3.1,jiban:1:0.4.3;kibo:2:1.4,m60x80:0.0:0.4,m45x65:4.1:3.1.4,m71x73:3.0:2.4.3,m7ko:0:3.4.0,m50x80:0.1:2.0.1,m63x93:3.1:4.1.0,m52x82:5.1:2.1.0";
+const PINS = "hitotsu:2:4.2,m40x60:2.1:0.4,e1000:1:0.1.3,e2:0:0.1.3,m68x70:3.0:1.2.4,tooi:0:4.0.3,m63x93:3.1:4.1.2,mw:2:4.2.3;m40x60:0.1:0.4,m70x80:0.1:3.4,denkyu:1:4.0.2,m71x73:2.0:1.3.2,mw:2:3.1.2,tooi:2:3.2.1,tohoku:0:2.3.1,jiban:1:0.4.3;m70x80:4.1:3.4,m60x80:1.0:4.0,e32:2:1.0.2,m50x70:4.0:3.1.4,m68x70:3.0:1.4.2,m50x80:2.0:4.2.0,tooi:0:0.2.4,m49x89:0.0:3.1.0";
 // ---- 1. 問題の作り方（ブラウザを使わない）----
 // マグニチュードとエネルギーの決まり（ゲームとは別に書いた表。data.js の答えがこれと合うかを見る）
 // 出典：気象庁「震度・マグニチュード・地震情報について」https://www.jma.go.jp/jma/kishou/know/faq/faq27.html
@@ -80,13 +80,14 @@ const SRCRE = /^https:\/\/(www\.jma\.go\.jp\/jma\/kishou\/know\/faq\/faq(7|27)\.
 }
 {
   // 今日の5問・上級の組み方（3年分）
-  const bad = [], cover = new Set(); let sameAsPrev = 0, prev = "";
+  const bad = [], cover = new Set(); let sameAsPrev = 0, prev = "", prevHk = [];
   const d0 = Date.parse("2026-11-24");
   for (let i = 0; i < 365 * 3; i++) {
     const d = new Date(d0 + i * 864e5).toISOString().slice(0, 10), dl = G.dailyTags(d), hl = G.hardTags(d);
     const dk = dl.map((t) => t.split("|")[0]), hk = hl.map((t) => t.split("|")[0]);
     if (dl.length !== 5 || new Set(dk).size !== 5 || dk.map((k) => G.BY[k].lv).join() !== "0,0,1,1,2") bad.push(d + " 今日");
-    if (hl.length !== 3 || new Set(hk).size !== 3 || hk.some((k) => G.BY[k].lv !== 2) || hk.includes(dk[4])) bad.push(d + " 上級");
+    if (hl.length !== 3 || new Set(hk).size !== 3 || hk.some((k) => G.BY[k].lv !== 2) || hk.includes(dk[4]) || (d > "2026-12-24" && prevHk.some((k) => hk.includes(k)))) bad.push(d + " 上級");
+    prevHk = hk;
     if (JSON.stringify(dl) !== JSON.stringify(G.dailyTags(d))) bad.push(d + " 同じにならない");
     if (dk.join() === prev) sameAsPrev++; prev = dk.join();
     if (i < 60) [...dk, ...hk].forEach((k) => cover.add(k));
@@ -95,8 +96,8 @@ const SRCRE = /^https:\/\/(www\.jma\.go\.jp\/jma\/kishou\/know\/faq\/faq(7|27)\.
   check("2か月のうちに32種類が全部出る・前の日と同じ組の日が少ない", cover.size === 32 && sameAsPrev < 20, `${cover.size}種類・前の日と同じ ${sameAsPrev}日`);
   // 過去の日の問題が変わらない（data.js を直したときの見張り。値は 2026-11-25 に作ったもの）
   // 1問目だけでなく、いくつかの日の5問と上級3問の全部（種類と言い方・選び肢の印）を見る（種類や言い方を足すと、全部の日の問題が変わるため。shigaisen-yomi #1 の CodeRabbit）
-  const snap = ["2026-11-24", "2026-11-25", "2027-01-01"].map((d) => [...G.dailyTags(d), ...G.hardTags(d)].map((t) => { const P = G.make(t); return `${P.kind}:${P.v}`; }).join(",")).join(";");
-  check("過去の日（2026-11-24・11-25・2027-01-01）の5問と上級3問が作ったときのまま（種類・言い方を足す・並べ替える・消すと変わる）", snap === PINS, snap);
+  const snap = ["2026-11-24", "2026-11-25", "2026-12-23"].map((d) => [...G.dailyTags(d), ...G.hardTags(d)].map((t) => { const P = G.make(t); return `${P.kind}:${P.v}`; }).join(",")).join(";");
+  check("過去の日（2026-11-24・11-25・12-23）の5問と上級3問が作ったときのまま（種類・言い方を足す・並べ替える・消すと変わる）", snap === PINS, snap);
 }
 
 // ---- 2. ファイルの中身 ----
